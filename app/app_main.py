@@ -32,6 +32,11 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+from settings import settings
+
+def connect_blob():
+    conn_str = settings.AZURE_STORAGE_CONNECTION_STRING
+
 # Safely read a field from a DB row whether it's an object or a dict/RowMapping
 def _get(row, *names, default=None):
     for n in names:
