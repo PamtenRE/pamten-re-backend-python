@@ -1,0 +1,12 @@
+fastapi
+uvicorn[standard]
+azure-storage-blob
+python-dotenv
+pyodbc
+sentence-transformers
+spacy
+skillNer
+pymupdf
+python-docx
+docx2txt
+torch

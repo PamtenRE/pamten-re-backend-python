@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Resume ↔ JD Matcher</title>
+  <style>
+    :root{
+      --bg:#f6f7fb;--card:#ffffff;--fg:#111827;--muted:#6b7280;--line:#e5e7eb;
+      --primary:#2563eb;--primary-600:#1d4ed8;--green:#16a34a;--orange:#ea580c;
+      --sky:#0284c7;--indigo:#4f46e5;--red:#dc2626;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.4 ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,"Helvetica Neue",Arial}
+    h1{font-size:26px;margin:0 0 .25rem 0}
+    h2{font-size:18px;margin:0}
+    h3{font-size:14px;margin:1rem 0 .5rem}
+    code{background:#eef2ff;padding:.15rem .35rem;border-radius:.35rem}
+    .container{max-width:1080px;margin:0 auto;padding:24px}
+    .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+    .row{display:grid;grid-template-columns:1fr;gap:12px}
+    @media(min-width:960px){.row{grid-template-columns:repeat(12,1fr)}}
+    label{display:block;font-size:12px;color:var(--muted);margin-bottom:4px}
+    input{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:#fff;color:var(--fg)}
+    .btn{display:inline-flex;align-items:center;gap:8px;border-radius:12px;padding:10px 14px;border:1px solid var(--line);background:#fff;cursor:pointer}
+    .btn.primary{background:var(--primary);border-color:var(--primary);color:#fff}
+    .btn.primary:hover{background:var(--primary-600)}
+    .btn:disabled{opacity:.6;cursor:not-allowed}
+    .pill{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:999px;padding:2px 8px;font-size:12px}
+    .muted{color:var(--muted)}
+    .stack{display:flex;flex-wrap:wrap;gap:6px}
+    .tag{border-radius:999px;padding:4px 8px;font-size:12px;border:1px solid var(--line);background:#f9fafb}
+    .tag.green{background:#ecfdf5;color:#065f46;border-color:#d1fae5}
+    .tag.orange{background:#fff7ed;color:#7c2d12;border-color:#ffedd5}
+    .tag.sky{background:#e0f2fe;color:#075985;border-color:#bae6fd}
+    .tag.indigo{background:#e0e7ff;color:#3730a3;border-color:#c7d2fe}
+    .progress{height:8px;width:100%;background:#eef2f7;border-radius:999px;overflow:hidden}
+    .progress>i{display:block;height:100%;background:var(--primary);width:0%}
+    .grid{display:grid;grid-template-columns:1fr;gap:16px}
+    @media(min-width:960px){.grid{grid-template-columns:1fr 1fr}}
+    table{width:100%;border-collapse:collapse;font-size:13px}
+    th,td{padding:6px 8px;border-top:1px solid var(--line);text-align:left;vertical-align:top}
+    .error{border:1px solid #fecaca;background:#fef2f2;color:#991b1b;padding:12px;border-radius:12px}
+    .footer{font-size:12px;color:var(--muted);padding:24px 0}
+    .header{padding-bottom:8px}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <h1>Resume ↔ JD Matcher</h1>
+      <div class="muted">FastAPI backend @ <code id="apiBase"></code></div>
+    </div>
+
+    <form id="form" class="card">
+      <div class="row">
+        <div style="grid-column: span 2">
+          <label>JD ID</label>
+          <input id="jdId" type="number" placeholder="ID" />
+        </div>
+        <div style="grid-column: span 5">
+          <label>Resume Containers (comma-separated)</label>
+          <input id="containers" type="text" placeholder="Container Name"/>
+        </div>
+        <div style="grid-column: span 2">
+          <label>Blob Name (optional)</label>
+          <input id="blobName" type="text" placeholder="Blob Name"/>
+        </div>
+        <div style="grid-column: span 3">
+          <label>Prefix (optional)</label>
+          <input id="prefix" type="text" placeholder="Prefix"/>
+        </div>
+      </div>
+      <div style="margin-top:10px;display:flex;gap:8px;align-items:center">
+        <button class="btn primary" type="submit" id="runBtn">Run Match</button>
+        <button class="btn" type="button" id="clearBtn">Clear</button>
+        <span id="status" class="muted"></span>
+      </div>
+    </form>
+
+    <div id="error" class="error" style="display:none;margin-top:12px"></div>
+    <div id="results" style="margin-top:18px"></div>
+
+    <div class="footer">Zero-dependency HTML · Drop this file where your FastAPI serves <code>app.html</code>.</div>
+  </div>
+
+  <script>
+    // --- Config ---
+    const API_BASE = "http://127.0.0.1:8002";
+    document.getElementById("apiBase").textContent = API_BASE;
+
+    // --- Helpers ---
+    function el(tag, attrs = {}, children = []){
+      const n = document.createElement(tag);
+      for(const [k,v] of Object.entries(attrs)){
+        if(k === "class") n.className = v;
+        else if(k === "style") n.setAttribute("style", v);
+        else n[k] = v;
+      }
+      (Array.isArray(children) ? children : [children]).forEach(c => {
+        if(c == null) return;
+        if(typeof c === "string") n.appendChild(document.createTextNode(c));
+        else n.appendChild(c);
+      });
+      return n;
+    }
+
+    function progressBar(value){
+      const pct = Math.max(0, Math.min(100, Number(value)||0));
+      const bar = el("div",{class:"progress"},[el("i")]);
+      bar.firstChild.style.width = pct + "%";
+      return bar;
+    }
+
+    function pill(text){ return el("span",{class:"pill"}, text); }
+    function tag(text, kind){ return el("span",{class:"tag"+(kind?(" "+kind):"")}, text); }
+
+    function sectionTitle(text){ return el("h3",{}, text); }
+
+    function table(headers, rows){
+      const thead = el("thead",{},[
+        el("tr",{}, headers.map(h => el("th",{}, h)))
+      ]);
+      const tbody = el("tbody",{}, rows.map(r => el("tr",{}, r.map(c => el("td",{}, c)))) );
+      return el("table",{},[thead,tbody]);
+    }
+
+    // --- Renderers ---
+    function renderMatch(m){
+      const head = el("div",{style:"display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:12px"});
+
+      // Match percent
+      head.appendChild(el("div",{},[
+        el("div",{class:"muted",style:"display:flex;justify-content:space-between"},[
+          el("span",{}, "Match Percent"),
+          el("span",{style:"font-weight:600"}, (m.match_percent ?? 0) + "%")
+        ]),
+        progressBar(m.match_percent ?? 0)
+      ]));
+
+      // Similarity
+      const sim = (typeof m.similarity_score_percent === "number") ? m.similarity_score_percent : null;
+      head.appendChild(el("div",{},[
+        el("div",{class:"muted",style:"display:flex;justify-content:space-between"},[
+          el("span",{}, "Similarity"),
+          el("span",{style:"font-weight:600"}, sim != null ? (sim + "%") : "—")
+        ]),
+        progressBar(sim ?? 0)
+      ]));
+
+      // Locations
+      head.appendChild(el("div",{},[
+        el("div",{class:"muted"}, "Locations"),
+        el("div",{}, "Resume: " + (m.resume_location ?? "—")),
+        el("div",{}, "JD: " + (m.jd_location ?? "—")),
+      ]));
+
+      // Placeholder for spacing
+      head.appendChild(el("div"));
+
+      // Skills + Orgs
+      const grids = el("div",{class:"grid"});
+
+      const left = el("div",{},[
+        sectionTitle("Matched Skills"),
+        el("div",{class:"stack"}, (m.matched_skills?.length ? m.matched_skills.map(s=>tag(s,"green")) : [el("span",{class:"muted"},"None")])),
+        sectionTitle("Missing Skills"),
+        el("div",{class:"stack"}, (m.missing_skills?.length ? m.missing_skills.map(s=>tag(s,"orange")) : [el("span",{class:"muted"},"None")]))
+      ]);
+
+      const right = el("div",{},[
+        sectionTitle("Companies"),
+        el("div",{class:"stack"}, (m.companies?.length ? m.companies.map(c=>tag(c,"sky")) : [el("span",{class:"muted"},"—")])),
+        sectionTitle("Education"),
+        el("div",{class:"stack"}, (m.education_institutions?.length ? m.education_institutions.map(c=>tag(c,"indigo")) : [el("span",{class:"muted"},"—")]))
+      ]);
+
+      grids.appendChild(left); grids.appendChild(right);
+
+      // Periods
+      const periods = el("div",{class:"grid", style:"margin-top:12px"});
+
+      const expRows = (m.experience_periods ?? []).map(p => [p[0], p[1], p[2]]);
+      const eduRows = (m.education_periods ?? []).map(p => [p[0], p[1], p[2]]);
+
+      periods.appendChild(el("div",{},[
+        sectionTitle("Experience Periods"),
+        table(["Label","Start","End"], expRows.length?expRows:[["—","—","—"]]),
+        sectionTitle("Experience Gaps"),
+        ((m.experience_gaps?.length ?? 0) > 0)
+          ? el("ul",{style:"margin:0;padding-left:18px;list-style:disc"}, m.experience_gaps.map(g=>el("li",{}, `${g.between} · ${g.gap_months} months`)))
+          : el("div",{class:"muted"},"None"),
+      ]));
+
+      periods.appendChild(el("div",{},[
+        sectionTitle("Education Periods"),
+        table(["Label","Start","End"], eduRows.length?eduRows:[["—","—","—"]]),
+        sectionTitle("Edu → First Job Gap"),
+        el("div",{}, (typeof m.education_to_first_job_gap_months === "number") ? `${m.education_to_first_job_gap_months} months` : "—")
+      ]));
+
+      return el("div",{class:"card",style:"margin-top:12px"},[
+        el("div",{style:"display:flex;gap:8px;align-items:center;margin-bottom:8px"},[
+          el("span",{class:"muted"},"JD File:"),
+          el("strong",{}, m.jd_file)
+        ]),
+        head,
+        grids,
+        periods
+      ]);
+    }
+
+    function renderResumeResult(r){
+      const box = el("div",{class:"card",style:"margin-top:16px"});
+      const title = el("div",{style:"display:flex;gap:8px;align-items:center;margin-bottom:6px;flex-wrap:wrap"},[
+        el("strong",{}, r.resume_blob ?? "(prefix search)"),
+        pill("Container: "+r.resume_container)
+      ]);
+      box.appendChild(title);
+      (r.matches||[]).forEach(m=> box.appendChild(renderMatch(m)) );
+      return box;
+    }
+
+    function renderResponse(json){
+      const root = document.getElementById("results");
+      root.innerHTML = "";
+      const head = el("div",{style:"display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"},[
+        el("h2",{}, `Results ${json.jd_title ? `for “${json.jd_title}”` : ""}`),
+        pill("JD ID: "+json.jd_id)
+      ]);
+      root.appendChild(head);
+      (json.results||[]).forEach(r=> root.appendChild(renderResumeResult(r)) );
+    }
+
+    // --- Events ---
+    const form = document.getElementById("form");
+    const runBtn = document.getElementById("runBtn");
+    const clearBtn = document.getElementById("clearBtn");
+    const statusEl = document.getElementById("status");
+    const errEl = document.getElementById("error");
+
+    clearBtn.addEventListener("click",()=>{
+      document.getElementById("results").innerHTML = "";
+      errEl.style.display = "none";
+      statusEl.textContent = "";
+    });
+
+    form.addEventListener("submit", async (e)=>{
+      e.preventDefault();
+      errEl.style.display = "none";
+      statusEl.textContent = "Running...";
+      runBtn.disabled = true;
+
+      const body = {
+        jd_id: Number(document.getElementById("jdId").value),
+        resume_containers: String(document.getElementById("containers").value).split(",").map(s=>s.trim()).filter(Boolean),
+        blob_name: String(document.getElementById("blobName").value).trim() || null,
+        prefix: String(document.getElementById("prefix").value).trim() || null
+      };
+
+      try{
+        const res = await fetch(`${API_BASE}/match/resumes-to-jd`,{
+          method:"POST",
+          headers:{"Content-Type":"application/json"},
+          body: JSON.stringify(body)
+        });
+        if(!res.ok){
+          const t = await res.text();
+          throw new Error(`HTTP ${res.status}: ${t}`);
+        }
+        const json = await res.json();
+        renderResponse(json);
+        statusEl.textContent = "Done";
+      }catch(err){
+        errEl.textContent = err?.message || "Request failed";
+        errEl.style.display = "block";
+        statusEl.textContent = "";
+      }finally{
+        runBtn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
