@@ -1,8 +1,6 @@
-﻿# --- Secrets ---
 .env
-.env.*
 *.env
-**/.env
-**/.env.*
 app/.env
-app/.env.*
+__pycache__/
+.venv/
+*.pyc
