@@ -1,8 +1,0 @@
-{
-  "/favicon.ico/route": "app/favicon.ico/route.js",
-  "/_not-found/page": "app/_not-found/page.js",
-  "/page": "app/page.js",
-  "/candidate/dashboard/page": "app/candidate/dashboard/page.js",
-  "/candidate/jobs/page": "app/candidate/jobs/page.js",
-  "/candidate/resume-builder/page": "app/candidate/resume-builder/page.js"
-}
