@@ -10,3 +10,5 @@ pymupdf
 python-docx
 docx2txt
 torch
+pydantic
+pydantic-settings

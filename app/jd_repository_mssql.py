@@ -1,28 +1,17 @@
-
-"""
-jd_repository_mssql.py
-Lightweight MSSQL repository for fetching Job Descriptions (JDs).
-
-Environment variables (put these in .env or your deployment settings):
-- MSSQL_SERVER="ghtiouthinid.eastus.cloudapp.azure.com,14896"
-- MSSQL_DB="Recruitment_Platform"
-- MSSQL_USER="dev-portal-admin"
-- MSSQL_PASSWORD="$Pam*rep@25"
-
-Optional (override defaults):
-- JD_TABLE="JobDescriptions"                # your table name
-- JD_ID_COL="id"                            # integer PK
-- JD_TITLE_COL="title"                      # title column
-- JD_TEXT_COL="text"                        # long text/description column
-"""
+# app/jd_repository_mssql.py
 from __future__ import annotations
-
 import os
 from dataclasses import dataclass
 from typing import List, Optional
+from pathlib import Path
 
 import pyodbc
+from dotenv import load_dotenv
 
+# Load .env defensively (works whether uvicorn set CWD to project root or /app)
+load_dotenv()  # current directory
+ROOT_ENV = Path(__file__).resolve().parent.parent / ".env"
+load_dotenv(ROOT_ENV, override=True)
 
 @dataclass
 class JDRow:
@@ -30,37 +19,35 @@ class JDRow:
     title: str
     text: str
 
+def _required(name: str) -> str:
+    val = os.getenv(name)
+    if not val:
+        raise RuntimeError(f"Missing required environment variable: {name}")
+    return val
 
 def _cnxn():
-    server = os.getenv("MSSQL_SERVER", "ghtiouthinid.eastus.cloudapp.azure.com,14896")
-    db = os.getenv("MSSQL_DB", "Recruitment_Platform")
-    user = os.getenv("MSSQL_USER", "dev-portal-admin")
-    pwd = os.getenv("MSSQL_PASSWORD", "$Pam*rep@25")
+    driver = os.getenv("MSSQL_DRIVER", "{ODBC Driver 18 for SQL Server}")
+    server = _required("MSSQL_SERVER")
+    db     = _required("MSSQL_DB")
+    user   = _required("MSSQL_USER")
+    pwd    = _required("MSSQL_PASSWORD")
 
-    # Typical ODBC Driver name for Windows/Linux. Adjust if needed.
-    driver = os.getenv("MSSQL_DRIVER", "{ODBC Driver 17 for SQL Server}")
     conn_str = (
-        f"DRIVER={driver};SERVER={server};DATABASE={db};UID={user};PWD={pwd};Encrypt=no;TrustServerCertificate=yes;"
+        f"DRIVER={driver};SERVER={server};DATABASE={db};"
+        f"UID={user};PWD={pwd};Encrypt=yes;TrustServerCertificate=yes;"
     )
     return pyodbc.connect(conn_str, timeout=10)
 
-
 def _cols():
-    table = os.getenv("JD_TABLE", "JobDescriptions")
-    id_col = os.getenv("JD_ID_COL", "id")
+    table     = os.getenv("JD_TABLE", "Jobs")
+    id_col    = os.getenv("JD_ID_COL", "job_id")
     title_col = os.getenv("JD_TITLE_COL", "title")
-    text_col = os.getenv("JD_TEXT_COL", "text")
+    text_col  = os.getenv("JD_TEXT_COL", "description")
     return table, id_col, title_col, text_col
 
-
 def fetch_jds(limit: int = 20, offset: int = 0, search: Optional[str] = None) -> List[JDRow]:
-    """
-    Returns a list of JDRow. For search, uses a simple LIKE on title/text.
-    """
     table, id_col, title_col, text_col = _cols()
-    like = None
-    if search:
-        like = f"%{search}%"
+    like = f"%{search}%" if search else None
     sql = f"""
     SELECT {id_col} AS id, {title_col} AS title, {text_col} AS text
     FROM {table}
@@ -68,19 +55,11 @@ def fetch_jds(limit: int = 20, offset: int = 0, search: Optional[str] = None) ->
     ORDER BY {id_col} DESC
     OFFSET ? ROWS FETCH NEXT ? ROWS ONLY;
     """
-    params = []
-    if like:
-        params.extend([like, like])
-    params.extend([offset, limit])
-
+    params = ([like, like] if like else []) + [offset, limit]
     with _cnxn() as cn:
         cur = cn.cursor()
         cur.execute(sql, params)
-        rows = []
-        for r in cur.fetchall():
-            rows.append(JDRow(int(r.id), str(r.title or ""), str(r.text or "")))
-        return rows
-
+        return [JDRow(int(r.id), str(r.title or ""), str(r.text or "")) for r in cur.fetchall()]
 
 def fetch_jd_by_id(jd_id: int) -> Optional[JDRow]:
     table, id_col, title_col, text_col = _cols()
@@ -89,6 +68,4 @@ def fetch_jd_by_id(jd_id: int) -> Optional[JDRow]:
         cur = cn.cursor()
         cur.execute(sql, (jd_id,))
         r = cur.fetchone()
-        if not r:
-            return None
-        return JDRow(int(r.id), str(r.title or ""), str(r.text or ""))
+        return None if not r else JDRow(int(r.id), str(r.title or ""), str(r.text or ""))

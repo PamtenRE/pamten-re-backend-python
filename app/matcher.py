@@ -17,7 +17,7 @@ from typing import Dict, List, Tuple, Set, Any
 import torch
 from sentence_transformers import SentenceTransformer, util
 
-from extractors import (
+from app.extractors import (
     extract_text,
     extract_resume_data,
 )

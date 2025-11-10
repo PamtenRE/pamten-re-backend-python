@@ -5,7 +5,7 @@ import os, tempfile
 import fitz  # PyMuPDF
 import docx2txt
 from sentence_transformers import SentenceTransformer
-from extractors import extract_text, extract_skills
+from app.extractors import extract_text, extract_skills
 from functools import lru_cache
 
 @lru_cache(maxsize=1)

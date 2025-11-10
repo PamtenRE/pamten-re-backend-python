@@ -11,16 +11,19 @@ from sentence_transformers import SentenceTransformer
 from azure.storage.blob import BlobServiceClient
 
 # Repositories & pipeline
-from jd_repository_mssql import fetch_jds, fetch_jd_by_id
-from jd_cache import build_jd_cache_from_rows
-from matcher import match_resume_to_jds
-from extractors import extract_skills
+from app.jd_repository_mssql import fetch_jds, fetch_jd_by_id
+from app.jd_cache import build_jd_cache_from_rows
+from app.matcher import match_resume_to_jds
+from app.extractors import extract_skills
 
 from fastapi.responses import HTMLResponse
 from pathlib import Path
 
 from dotenv import load_dotenv
 load_dotenv()
+
+# Load the .env sitting in the project root (parent of /app)
+load_dotenv(dotenv_path=Path(__file__).resolve().parents[1] / ".env", override=False)
 
 app = FastAPI(title="RecruitEdge Matcher API", version="1.1.0")
 
@@ -32,7 +35,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-from settings import settings
+from app.settings import settings
 
 def connect_blob():
     conn_str = settings.AZURE_STORAGE_CONNECTION_STRING

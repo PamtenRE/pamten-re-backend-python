@@ -1,6 +1,16 @@
-.env
-*.env
-app/.env
+# OS / editor
+.DS_Store
+.vscode/
+*.code-workspace
+
+# Python
 __pycache__/
-.venv/
 *.pyc
+.venv/
+.env
+
+# Node (if ever)
+node_modules/
+
+# Build outputs
+*.log
